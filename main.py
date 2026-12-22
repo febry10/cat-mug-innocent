@@ -1,87 +1,87 @@
 #!/usr/bin/env python3
-"""Validator and publisher for the cat-mug entry image.
+"""The Cat Clearly Did Not Knock Over That Mug.
 
-Checks that ``entry.png`` next to this script is a well-formed 1024x1024
-PNG within the size limit, then copies it byte-for-byte into the output
-directory so the grader can find it. Pure standard library, no network.
+Validates entry.png (a 1024x1024 PNG of a calm ginger tabby beside a
+tipped-over coffee mug) and copies it byte-for-byte to the output
+directory. Pure Python 3.13 standard library, no network access.
 """
 
+import hashlib
 import os
-import shutil
 import struct
 import sys
-import zlib
 
-PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 EXPECTED_WIDTH = 1024
 EXPECTED_HEIGHT = 1024
-MAX_BYTES = 1_048_576
+MAX_FILE_SIZE = 1 * 1024 * 1024  # 1 MiB
+PNG_SIGNATURE = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+SOURCE_NAME = "entry.png"
 
 
-def fail(message):
-    """Report a problem on stderr and stop with a non-zero status."""
-    print(f"error: {message}", file=sys.stderr)
-    sys.exit(1)
+def repo_dir() -> str:
+    """Directory containing this script, independent of the cwd."""
+    return os.path.dirname(os.path.abspath(__file__))
 
 
-def inspect_png(path):
-    """Read the PNG header and return (width, height, total_bytes)."""
-    if not os.path.isfile(path):
-        fail(f"entry image not found: {path}")
+def output_dir() -> str:
+    """Output directory from MAKEFUN_OUTPUT_DIR, defaulting to /output."""
+    return os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
 
-    total = os.path.getsize(path)
-    if total > MAX_BYTES:
-        fail(f"entry image is {total} bytes, over the {MAX_BYTES} limit")
 
-    with open(path, "rb") as handle:
-        head = handle.read(33)
+def read_source(path: str) -> bytes:
+    """Read the source PNG, failing with a clear message if missing."""
+    try:
+        with open(path, "rb") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        sys.exit(f"error: source image not found: {path}")
+    except OSError as exc:
+        sys.exit(f"error: could not read source image {path}: {exc}")
 
-    if len(head) < 33 or head[:8] != PNG_MAGIC:
-        fail("entry image does not start with the PNG signature")
 
-    # First chunk must be IHDR: 4-byte length, 4-byte type, 13-byte payload.
-    chunk_len = struct.unpack(">I", head[8:12])[0]
-    chunk_type = head[12:16]
-    if chunk_type != b"IHDR" or chunk_len != 13:
-        fail("entry image is missing a valid IHDR chunk")
-
-    width, height = struct.unpack(">II", head[16:24])
+def validate_png(data: bytes, path: str) -> None:
+    """Check the PNG signature, IHDR dimensions and file size."""
+    if len(data) < 8 or data[:8] != PNG_SIGNATURE:
+        sys.exit(f"error: {path} is not a PNG file "
+                 f"(bad signature: {data[:8].hex()})")
+    if len(data) < 24:
+        sys.exit(f"error: {path} is too short to be a PNG "
+                 f"({len(data)} bytes)")
+    if data[12:16] != b"IHDR":
+        sys.exit(f"error: {path} has no IHDR chunk "
+                 f"(found {data[12:16]!r} instead)")
+    if not data.endswith(b"IEND\xae\x42\x60\x82"):
+        sys.exit(f"error: {path} is truncated "
+                 f"(missing IEND trailer)")
+    width, height = struct.unpack(">II", data[16:24])
     if width != EXPECTED_WIDTH or height != EXPECTED_HEIGHT:
-        fail(f"entry image is {width}x{height}, expected "
-             f"{EXPECTED_WIDTH}x{EXPECTED_HEIGHT}")
-
-    # Verify the IHDR CRC: CRC32 over the chunk type plus its payload must
-    # match the 4 CRC bytes stored right after the payload.
-    stored_crc = struct.unpack(">I", head[29:33])[0]
-    actual_crc = zlib.crc32(head[12:29]) & 0xFFFFFFFF
-    if actual_crc != stored_crc:
-        fail("entry image has a corrupt IHDR chunk (CRC mismatch)")
-
-    return width, height, total
+        sys.exit(f"error: {path} must be {EXPECTED_WIDTH}x"
+                 f"{EXPECTED_HEIGHT}, got {width}x{height}")
+    if len(data) > MAX_FILE_SIZE:
+        sys.exit(f"error: {path} is {len(data)} bytes, "
+                 f"over the {MAX_FILE_SIZE} byte limit")
 
 
-def publish(source, dest_dir):
-    """Copy the image verbatim into dest_dir and return the target path."""
-    os.makedirs(dest_dir, exist_ok=True)
-    target = os.path.join(dest_dir, "entry.png")
-    shutil.copyfile(source, target)
-    return target
-
-
-def main():
+def write_output(data: bytes, path: str) -> None:
+    """Write the validated bytes to the output path with mode 0644."""
     os.umask(0o022)
+    directory = os.path.dirname(path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(data)
+    os.chmod(path, 0o644)
 
-    here = os.path.dirname(os.path.abspath(__file__))
-    source = os.path.join(here, "entry.png")
 
-    width, height, total = inspect_png(source)
-
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    target = publish(source, out_dir)
-
-    print(f"wrote {target} ({width}x{height}, {total} bytes)")
-    return 0
+def main() -> None:
+    source_path = os.path.join(repo_dir(), SOURCE_NAME)
+    data = read_source(source_path)
+    validate_png(data, source_path)
+    digest = hashlib.sha256(data).hexdigest()
+    dest_path = os.path.join(output_dir(), SOURCE_NAME)
+    write_output(data, dest_path)
+    print(f"wrote {dest_path} ({len(data)} bytes, sha256 {digest})")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
