@@ -1,85 +1,85 @@
-"""The Cat Clearly Did Not Knock Over That Mug — entry program.
+#!/usr/bin/env python3
+"""Validator and publisher for the cat-mug entry image.
 
-The picture itself ships in this repository as entry.png: one square
-1024x1024 PNG, under 1 MiB. This program does no drawing and no network
-access. It checks that the bundled image is a whole, well-formed PNG of
-the size the gate allows, then copies its bytes verbatim to the output
-location the grader reads.
-
-Output location: $MAKEFUN_OUTPUT_DIR/entry.png when that variable is set,
-otherwise /output/entry.png.
+Checks that ``entry.png`` next to this script is a well-formed 1024x1024
+PNG within the size limit, then copies it byte-for-byte into the output
+directory so the grader can find it. Pure standard library, no network.
 """
 
 import os
+import shutil
 import struct
 import sys
+import zlib
 
-SOURCE_NAME = "entry.png"
-DEST_NAME = "entry.png"
-MAX_BYTES = 1_048_576
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 EXPECTED_WIDTH = 1024
 EXPECTED_HEIGHT = 1024
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+MAX_BYTES = 1_048_576
 
 
 def fail(message):
-    print("error: " + message, file=sys.stderr)
-    return 1
+    """Report a problem on stderr and stop with a non-zero status."""
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(1)
 
 
-def read_png_header(path):
-    """Return (width, height) from the IHDR chunk of a PNG file."""
+def inspect_png(path):
+    """Read the PNG header and return (width, height, total_bytes)."""
+    if not os.path.isfile(path):
+        fail(f"entry image not found: {path}")
+
+    total = os.path.getsize(path)
+    if total > MAX_BYTES:
+        fail(f"entry image is {total} bytes, over the {MAX_BYTES} limit")
+
     with open(path, "rb") as handle:
         head = handle.read(33)
-    if len(head) < 33 or head[:8] != PNG_SIGNATURE:
-        return None
-    if head[12:16] != b"IHDR":
-        return None
+
+    if len(head) < 33 or head[:8] != PNG_MAGIC:
+        fail("entry image does not start with the PNG signature")
+
+    # First chunk must be IHDR: 4-byte length, 4-byte type, 13-byte payload.
+    chunk_len = struct.unpack(">I", head[8:12])[0]
+    chunk_type = head[12:16]
+    if chunk_type != b"IHDR" or chunk_len != 13:
+        fail("entry image is missing a valid IHDR chunk")
+
     width, height = struct.unpack(">II", head[16:24])
-    return width, height
+    if width != EXPECTED_WIDTH or height != EXPECTED_HEIGHT:
+        fail(f"entry image is {width}x{height}, expected "
+             f"{EXPECTED_WIDTH}x{EXPECTED_HEIGHT}")
+
+    # Verify the IHDR CRC: CRC32 over the chunk type plus its payload must
+    # match the 4 CRC bytes stored right after the payload.
+    stored_crc = struct.unpack(">I", head[29:33])[0]
+    actual_crc = zlib.crc32(head[12:29]) & 0xFFFFFFFF
+    if actual_crc != stored_crc:
+        fail("entry image has a corrupt IHDR chunk (CRC mismatch)")
+
+    return width, height, total
+
+
+def publish(source, dest_dir):
+    """Copy the image verbatim into dest_dir and return the target path."""
+    os.makedirs(dest_dir, exist_ok=True)
+    target = os.path.join(dest_dir, "entry.png")
+    shutil.copyfile(source, target)
+    return target
 
 
 def main():
     os.umask(0o022)
+
     here = os.path.dirname(os.path.abspath(__file__))
-    source = os.path.join(here, SOURCE_NAME)
+    source = os.path.join(here, "entry.png")
 
-    if not os.path.isfile(source):
-        return fail("bundled image %s is missing" % SOURCE_NAME)
-
-    size = os.path.getsize(source)
-    if size > MAX_BYTES:
-        return fail(
-            "bundled image is %d bytes, over the %d byte limit"
-            % (size, MAX_BYTES)
-        )
-
-    dimensions = read_png_header(source)
-    if dimensions is None:
-        return fail("bundled image is not a valid PNG file")
-    width, height = dimensions
-    if (width, height) != (EXPECTED_WIDTH, EXPECTED_HEIGHT):
-        return fail(
-            "bundled image is %dx%d, expected %dx%d"
-            % (width, height, EXPECTED_WIDTH, EXPECTED_HEIGHT)
-        )
+    width, height, total = inspect_png(source)
 
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
-    os.makedirs(out_dir, exist_ok=True)
-    destination = os.path.join(out_dir, DEST_NAME)
+    target = publish(source, out_dir)
 
-    with open(source, "rb") as src, open(destination, "wb") as dst:
-        while True:
-            chunk = src.read(65536)
-            if not chunk:
-                break
-            dst.write(chunk)
-
-    written = os.path.getsize(destination)
-    print(
-        "wrote %s (%dx%d PNG, %d bytes)"
-        % (destination, width, height, written)
-    )
+    print(f"wrote {target} ({width}x{height}, {total} bytes)")
     return 0
 
 

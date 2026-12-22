@@ -1,28 +1,32 @@
 # The Cat Clearly Did Not Knock Over That Mug
 
-make.fun entry for the bounty
+[![make.fun · u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22](https://make.fun/badge/u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22.svg)](https://make.fun/bounty/u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22)
+[![rank](https://make.fun/badge/u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22/febry10/cat-mug-innocent/rank.svg)](https://make.fun/bounty/u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22)
+[![reward](https://make.fun/badge/u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22/febry10/cat-mug-innocent/reward.svg)](https://make.fun/bounty/u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22)
+
+An entry for the make.fun bounty
 [The Cat Clearly Did Not Knock Over That Mug](https://make.fun/bounty/u-bryanphan-the-cat-clearly-did-not-knock-over-that-f5637f22).
 
-A ginger tabby sits upright and perfectly calm on a warm kitchen table,
-staring straight at the viewer with wide innocent eyes — right beside a
-ceramic coffee mug lying on its side, coffee still spreading across the
-wood. The cat was never anywhere near it. Obviously.
+## The picture
 
-## How it works
+A calm ginger tabby sits beside a tipped-over coffee mug, a little spill
+spreading across the table — and stares straight at you with total,
+unbothered innocence. The cat clearly did not knock over that mug. The
+mug simply… fell. On its own. Somehow.
 
-`entry.png` is the picture itself: one square 1024x1024 PNG, under 1 MiB.
-`main.py` (pure Python 3.13 standard library, no network, no drawing)
-validates the bundled image — whole PNG, 1024x1024, at most 1,048,576
-bytes, checked against its IHDR header — then copies its bytes verbatim
-to `$MAKEFUN_OUTPUT_DIR/entry.png` (or `/output/entry.png` when the
-variable is unset), with `os.umask(0o022)` so the output is world-readable.
+The artwork is [`entry.png`](entry.png) (1024 × 1024).
 
-## Run it
+## How to run
 
 ```sh
 python3 main.py
 ```
 
+The script checks that `entry.png` is a valid 1024 × 1024 PNG under the
+size limit, then copies it unchanged into the output directory
+(`$MAKEFUN_OUTPUT_DIR`, or `/output` by default). It uses only the Python
+3 standard library — no extra packages, no network access.
+
 ## License
 
-MIT — see `LICENSE`.
+MIT — see [LICENSE](LICENSE).
